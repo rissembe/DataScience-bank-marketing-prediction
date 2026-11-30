@@ -1,7 +1,0 @@
-\babel@toc {french}{}\relax 
-\beamer@sectionintoc {1}{Problématique et données}{4}{0}{1}
-\beamer@sectionintoc {2}{Analyse descriptive}{6}{0}{2}
-\beamer@sectionintoc {3}{Préparation et modèles}{8}{0}{3}
-\beamer@sectionintoc {4}{Résultats}{11}{0}{4}
-\beamer@sectionintoc {5}{Modélisation stochastique}{13}{0}{5}
-\beamer@sectionintoc {6}{Conclusion}{17}{0}{6}
