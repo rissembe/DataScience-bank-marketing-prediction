@@ -1,0 +1,213 @@
+\documentclass[10pt,aspectratio=43]{beamer}
+\usepackage{fontspec}
+\usepackage[provide=*]{babel}\babelprovide[import,main]{french}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+% Logos: ul.jpg et fdseg.jpg dans le dossier logos/ (bas à droite de la page de titre)
+\newcommand{\logobox}[1]{\IfFileExists{logos/#1.jpg}{\includegraphics[height=1.0cm]{logos/#1.jpg}}{}}
+\usetheme{default}
+\setbeamerfont{frametitle}{size=\Large}
+\setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=3.6ex,dp=1.4ex,leftskip=.35cm]{frametitle}\usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
+\definecolor{ured}{RGB}{176,0,32}
+\setbeamercolor{frametitle}{fg=ured,bg=black!6}
+\setbeamercolor{title}{fg=blue!80!black}
+\setbeamercolor{subtitle}{fg=ured}
+\setbeamercolor{structure}{fg=blue!85!black}
+\setbeamercolor{alerted text}{fg=red}
+\setbeamercolor{section in head/foot}{bg=ured,fg=white}
+\setbeamercolor{author in head/foot}{bg=ured!85!black,fg=white}
+\setbeamercolor{title in head/foot}{bg=ured,fg=white}
+\setbeamercolor{date in head/foot}{bg=black!15,fg=ured!80!black}
+\setbeamertemplate{headline}{%
+  \leavevmode\hbox{\begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex,left,leftskip=1ex]{section in head/foot}\insertsectionhead\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex]{date in head/foot}\end{beamercolorbox}}}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+  \begin{beamercolorbox}[wd=.30\paperwidth,ht=2.4ex,dp=1ex,left,leftskip=1ex]{author in head/foot}\insertshortauthor\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.44\paperwidth,ht=2.4ex,dp=1ex,center]{title in head/foot}\insertshorttitle\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.26\paperwidth,ht=2.4ex,dp=1ex,right,rightskip=1ex]{date in head/foot}\insertframenumber\,/\,\inserttotalframenumber\end{beamercolorbox}}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}[circle]
+\setbeamertemplate{section in toc}[circle]
+\newcommand{\EUR}{\,\text{\texteuro}}
+\title[Prédiction de la souscription à un dépôt à terme]{Prédiction de la souscription\\à un dépôt à terme}
+\subtitle{Data Science et modélisation stochastique pour la finance}
+\author[Russel Issembe]{Russel Issembe\\[2pt]{\small Master 2 Ingénierie Financière de Marché (IFM)}\\{\small Université de Lorraine}}
+\institute{}
+\date{Novembre 2026}
+\titlegraphic{}
+\setbeamertemplate{title page}{%
+ \vfill\centering
+ {\usebeamerfont{title}\usebeamercolor[fg]{title}\textit{\inserttitle}\par}\vskip1.2em
+ {\usebeamercolor[fg]{subtitle}\large\insertsubtitle\par}\vskip1.5em
+ {\insertauthor\par}\vskip1em{\small\insertdate\par}\vfill}
+\begin{document}
+\begin{frame}\titlepage
+\begin{tikzpicture}[remember picture,overlay]
+\node[anchor=south east,inner sep=4pt] at ([xshift=-2pt,yshift=2.2ex]current page.south east) {\logobox{fdseg}\hspace{.4cm}\logobox{ul}};
+\end{tikzpicture}
+\end{frame}
+\begin{frame}{Academic context}
+\structure{Programme}
+\begin{itemize}
+\item \alert{Master 2 in Financial Market Engineering (IFM)}
+\item Université de Lorraine
+\item Faculty of Law, Economics and Management, Nancy
+\end{itemize}
+\bigskip
+\structure{Course}
+\begin{itemize}\item Data Science and Stochastic Modelling for Finance\end{itemize}
+\end{frame}
+\begin{frame}{Plan}\tableofcontents\end{frame}
+
+\section{Problématique et données}
+\begin{frame}{Problématique}
+\structure{Question de recherche}\par\smallskip
+Peut-on prédire si un client va souscrire un \alert{dépôt à terme} à partir de ses caractéristiques et de l'historique des contacts marketing ?
+\bigskip\par
+\structure{Démarche}
+\begin{itemize}
+\item \textbf{Section A} : classification (régression logistique, arbre de décision).
+\item \textbf{Section B} : simulation de Monte Carlo à partir des probabilités prédites.
+\end{itemize}
+\end{frame}
+\begin{frame}{Les données}
+\structure{UCI Bank Marketing (\texttt{bank.csv})}
+\begin{itemize}
+\item \alert{4\,521} clients, 17 colonnes ; cible $y\in\{\text{no},\text{yes}\}$.
+\item Variables : client (âge, profession, solde\ldots), contact (mois, type), historique (\texttt{poutcome}, \texttt{pdays}\ldots).
+\item Aucune valeur manquante ; \texttt{unknown} est une modalité à part entière.
+\end{itemize}
+\bigskip
+\structure{Cible déséquilibrée}\par\smallskip
+4\,000 «\,non\,» (88,5\,\%) et 521 «\,oui\,» (11,5\,\%) : répondre toujours «\,non\,» donne déjà 88,5\,\% de précision.
+\end{frame}
+
+\section{Analyse descriptive}
+\begin{frame}{Cible et âge}
+\centering
+\includegraphics[width=.47\textwidth]{figures/fig_01.png}\hfill
+\includegraphics[width=.47\textwidth]{figures/fig_02.png}
+\end{frame}
+\begin{frame}{Souscription selon la profession et l'éducation}
+\centering
+\includegraphics[width=.55\textwidth]{figures/fig_03.png}\hfill
+\includegraphics[width=.42\textwidth]{figures/fig_04.png}\par\smallskip
+\begin{itemize}\item Retraités (23,5\,\%) et étudiants (22,6\,\%) en tête ; ouvriers derniers (7,3\,\%).
+\item Le taux croît avec l'éducation : 9,4\,\% (primaire) $\to$ 14,3\,\% (supérieur).\end{itemize}
+\end{frame}
+
+\section{Préparation et modèles}
+\begin{frame}{Préparation des données}
+\begin{itemize}
+\item Cible codée $y=1$ (oui) / $y=0$ (non).
+\item \alert{\texttt{duration} supprimée} : la durée de l'appel n'est connue qu'après l'appel (fuite d'information).
+\item Séparation stratifiée : 80\,\% entraînement (3\,616), 20\,\% test (905).
+\item Variables numériques standardisées ; catégorielles encodées en indicatrices, le tout dans un \texttt{Pipeline}.
+\end{itemize}
+\end{frame}
+\begin{frame}{Les deux modèles}
+\structure{Régression logistique}
+\[P(y=1\mid x)=\frac{1}{1+e^{-(\beta_0+\beta^\top x)}}\]
+\structure{Arbre de décision}
+\begin{itemize}\item Critère de Gini, profondeur max. 5, au moins 20 observations par feuille.\end{itemize}
+\structure{Variables déterminantes (les deux modèles s'accordent)}
+\begin{itemize}\item \texttt{poutcome=success} (coef. $+1{,}57$ ; 54\,\% de l'importance dans l'arbre), mois d'octobre, mois de mars.\end{itemize}
+\end{frame}
+\begin{frame}{Arbre de décision : premiers niveaux}
+\centering\includegraphics[width=.98\textwidth,height=.76\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
+{\footnotesize Seuils des variables numériques exprimés en écarts-types (variables standardisées).}
+\end{frame}
+
+\section{Résultats}
+\begin{frame}{Comparaison des modèles}
+\centering\small
+\begin{tabular}{lccccc}\toprule
+Modèle & Accuracy & Précision & Rappel & F1 & AUC\\\midrule
+Rég. logistique & 0,887 & 0,533 & 0,154 & 0,239 & \alert{0,738}\\
+Arbre & 0,888 & 0,541 & \alert{0,192} & \alert{0,284} & 0,683\\\bottomrule
+\end{tabular}
+\par\bigskip\raggedright
+\begin{itemize}
+\item Précision globale $\approx$ classifieur trivial (88,5\,\%) : \alert{trompeuse}.
+\item Rappel faible : 16 puis 20 souscripteurs détectés sur 104.
+\item L'arbre est meilleur au seuil 0,5 ; la logistique classe mieux (AUC).
+\end{itemize}
+\end{frame}
+\begin{frame}{Matrices de confusion et courbes ROC}
+\centering
+\includegraphics[width=.27\textwidth]{figures/fig_07.png}\hfill
+\includegraphics[width=.27\textwidth]{figures/fig_08.png}\hfill
+\includegraphics[width=.38\textwidth]{figures/fig_09.png}
+\par\smallskip{\small Retenue pour la section B : la \alert{régression logistique} (probabilités mieux ordonnées).}
+\end{frame}
+
+\section{Modélisation stochastique}
+\begin{frame}{Hypothèses du scénario}
+\begin{itemize}
+\item Campagne sur les 905 clients de l'échantillon test.
+\item Client $i$ : Bernoulli($p_i$), $p_i$ prédit par la logistique ; clients \alert{indépendants}.
+\item Dépôt de $1\,000\EUR$ par souscription, taux $3\,\%$, horizon 1 an (hypothèses).
+\end{itemize}
+\bigskip
+\structure{Loi du nombre de souscriptions}
+\[\mathbb{E}[N]=\sum_i p_i=109{,}08,\qquad \sigma=\sqrt{\textstyle\sum_i p_i(1-p_i)}=9{,}00\]
+\alert{Exercice de scénarios} : le jeu UCI ne contient ni montants ni taux.
+\end{frame}
+\begin{frame}{Simulation de Monte Carlo (10\,000 scénarios)}
+\begin{columns}[c]
+\column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_11.png}
+\column{.5\textwidth}\small
+\begin{tabular}{lr}\toprule
+Souscriptions moy. & 109,05\\
+Écart-type simulé & 8,94\\
+Dépôts moyens & $109\,049\EUR$\\
+Valeur à terme due & $112\,320\EUR$\\\bottomrule
+\end{tabular}
+\par\medskip Simulation cohérente avec la théorie (109,08 ; 9,00).
+\end{columns}
+\end{frame}
+\begin{frame}{VaR et Expected Shortfall du manque à collecter}
+Objectif $T=109\,078\EUR$ ; manque $S=\max(T-D,0)$.
+\[\mathrm{VaR}_{95}=q_{0{,}95}(S),\qquad \mathrm{ES}_{95}=\mathbb{E}[S\mid S\ge \mathrm{VaR}_{95}]\]
+\begin{columns}[c]
+\column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_12.png}
+\column{.5\textwidth}\small
+\begin{tabular}{lr}\toprule
+Probabilité de manque & 53,0\,\%\\
+VaR 95\,\% & $14\,078\EUR$\\
+ES 95\,\% & $18\,046\EUR$\\\bottomrule
+\end{tabular}
+\par\medskip Dans les 5\,\% pires cas, la collecte manque d'au moins $14\,078\EUR$ (en moyenne $18\,046\EUR$).
+\end{columns}
+\end{frame}
+\begin{frame}{Sensibilité au montant du dépôt}
+\centering
+\begin{tabular}{rrrr}\toprule
+Dépôt & Collecte espérée & VaR 95\,\% & ES 95\,\%\\\midrule
+$500\EUR$ & $54\,539\EUR$ & $7\,039\EUR$ & $9\,023\EUR$\\
+$1\,000\EUR$ & $109\,078\EUR$ & $14\,078\EUR$ & $18\,046\EUR$\\
+$2\,000\EUR$ & $218\,156\EUR$ & $28\,156\EUR$ & $36\,092\EUR$\\\bottomrule
+\end{tabular}
+\par\bigskip\raggedright La VaR et l'ES sont proportionnelles au montant par souscription.
+\end{frame}
+
+\section{Conclusion}
+\begin{frame}{Limites}
+\begin{itemize}
+\item Un seul découpage train/test ; pas de validation croisée ni de réglage systématique.
+\item Seuil de 0,5 non optimisé (explique en partie le faible rappel).
+\item Calibration des $p_i$ non vérifiée.
+\item Indépendance des clients : ignore les chocs communs, donc VaR/ES probablement \alert{sous-estimées}.
+\item Montants et taux supposés, non observés.
+\end{itemize}
+\end{frame}
+\begin{frame}{Conclusion}
+\begin{itemize}
+\item Précision $\approx$ 89\,\% pour les deux modèles, mais rappel faible (15\,\% et 19\,\%).
+\item Facteurs clés : résultat d'une campagne précédente et mois du contact.
+\item La régression logistique classe le mieux (AUC 0,74) et alimente la simulation.
+\item Monte Carlo : $\approx 109$ souscriptions $\pm 9$ ; VaR$_{95}$ = $14\,078\EUR$, ES$_{95}$ = $18\,046\EUR$.
+\item Pistes : validation croisée, seuil optimal, dépendance entre clients.
+\end{itemize}
+\end{frame}
+\end{document}

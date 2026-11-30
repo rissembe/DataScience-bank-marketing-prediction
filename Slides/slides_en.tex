@@ -1,0 +1,212 @@
+\documentclass[10pt,aspectratio=43]{beamer}
+\usepackage{fontspec}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+% Logos: ul.jpg and fdseg.jpg in logos/ (bottom right of the title page)
+\newcommand{\logobox}[1]{\IfFileExists{logos/#1.jpg}{\includegraphics[height=1.0cm]{logos/#1.jpg}}{}}
+\usetheme{default}
+\setbeamerfont{frametitle}{size=\Large}
+\setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=3.6ex,dp=1.4ex,leftskip=.35cm]{frametitle}\usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
+\definecolor{ured}{RGB}{176,0,32}
+\setbeamercolor{frametitle}{fg=ured,bg=black!6}
+\setbeamercolor{title}{fg=blue!80!black}
+\setbeamercolor{subtitle}{fg=ured}
+\setbeamercolor{structure}{fg=blue!85!black}
+\setbeamercolor{alerted text}{fg=red}
+\setbeamercolor{section in head/foot}{bg=ured,fg=white}
+\setbeamercolor{author in head/foot}{bg=ured!85!black,fg=white}
+\setbeamercolor{title in head/foot}{bg=ured,fg=white}
+\setbeamercolor{date in head/foot}{bg=black!15,fg=ured!80!black}
+\setbeamertemplate{headline}{%
+  \leavevmode\hbox{\begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex,left,leftskip=1ex]{section in head/foot}\insertsectionhead\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex]{date in head/foot}\end{beamercolorbox}}}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+  \begin{beamercolorbox}[wd=.30\paperwidth,ht=2.4ex,dp=1ex,left,leftskip=1ex]{author in head/foot}\insertshortauthor\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.44\paperwidth,ht=2.4ex,dp=1ex,center]{title in head/foot}\insertshorttitle\end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.26\paperwidth,ht=2.4ex,dp=1ex,right,rightskip=1ex]{date in head/foot}\insertframenumber\,/\,\inserttotalframenumber\end{beamercolorbox}}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}[circle]
+\setbeamertemplate{section in toc}[circle]
+\title[Predicting Term Deposit Subscription]{Predicting Term Deposit\\Subscription}
+\subtitle{Data Science and Stochastic Modelling for Finance}
+\author[Russel Issembe]{Russel Issembe\\[2pt]{\small Master 2 in Financial Market Engineering (IFM)}\\{\small Université de Lorraine}}
+\institute{}
+\date{November 2026}
+\titlegraphic{}
+\setbeamertemplate{title page}{%
+ \vfill\centering
+ {\usebeamerfont{title}\usebeamercolor[fg]{title}\textit{\inserttitle}\par}\vskip1.2em
+ {\usebeamercolor[fg]{subtitle}\large\insertsubtitle\par}\vskip1.5em
+ {\insertauthor\par}\vskip1em{\small\insertdate\par}\vfill}
+\begin{document}
+\begin{frame}\titlepage
+\begin{tikzpicture}[remember picture,overlay]
+\node[anchor=south east,inner sep=4pt] at ([xshift=-2pt,yshift=2.2ex]current page.south east) {\logobox{fdseg}\hspace{.4cm}\logobox{ul}};
+\end{tikzpicture}
+\end{frame}
+\begin{frame}{Academic context}
+\structure{Programme}
+\begin{itemize}
+\item \alert{Master 2 in Financial Market Engineering (IFM)}
+\item Université de Lorraine
+\item Faculty of Law, Economics and Management, Nancy
+\end{itemize}
+\bigskip
+\structure{Course}
+\begin{itemize}\item Data Science and Stochastic Modelling for Finance\end{itemize}
+\end{frame}
+\begin{frame}{Outline}\tableofcontents\end{frame}
+
+\section{Research question and data}
+\begin{frame}{Research question}
+\structure{Question}\par\smallskip
+Can we predict whether a customer will subscribe to a \alert{term deposit} from their characteristics and the history of marketing contacts?
+\bigskip\par
+\structure{Approach}
+\begin{itemize}
+\item \textbf{Section A}: classification (logistic regression, decision tree).
+\item \textbf{Section B}: Monte Carlo simulation based on the predicted probabilities.
+\end{itemize}
+\end{frame}
+\begin{frame}{The data}
+\structure{UCI Bank Marketing (\texttt{bank.csv})}
+\begin{itemize}
+\item \alert{4,521} customers, 17 columns; target $y\in\{\text{no},\text{yes}\}$.
+\item Variables: customer (age, job, balance\ldots), contact (month, type), history (\texttt{poutcome}, \texttt{pdays}\ldots).
+\item No missing values; \texttt{unknown} is kept as a category of its own.
+\end{itemize}
+\bigskip
+\structure{Imbalanced target}\par\smallskip
+4,000 ``no'' (88.5\%) and 521 ``yes'' (11.5\%): always answering ``no'' already gives 88.5\% accuracy.
+\end{frame}
+
+\section{Descriptive analysis}
+\begin{frame}{Target and age}
+\centering
+\includegraphics[width=.47\textwidth]{figures/fig_01.png}\hfill
+\includegraphics[width=.47\textwidth]{figures/fig_02.png}
+\end{frame}
+\begin{frame}{Subscription by job and education}
+\centering
+\includegraphics[width=.55\textwidth]{figures/fig_03.png}\hfill
+\includegraphics[width=.42\textwidth]{figures/fig_04.png}\par\smallskip
+\begin{itemize}\item Retired (23.5\%) and students (22.6\%) lead; blue-collar workers are last (7.3\%).
+\item The rate increases with education: 9.4\% (primary) $\to$ 14.3\% (tertiary).\end{itemize}
+\end{frame}
+
+\section{Preparation and models}
+\begin{frame}{Data preparation}
+\begin{itemize}
+\item Target coded $y=1$ (yes) / $y=0$ (no).
+\item \alert{\texttt{duration} removed}: call length is only known after the call (information leakage).
+\item Stratified split: 80\% training (3,616), 20\% test (905).
+\item Numerical variables standardised; categorical variables one-hot encoded, all inside a \texttt{Pipeline}.
+\end{itemize}
+\end{frame}
+\begin{frame}{The two models}
+\structure{Logistic regression}
+\[P(y=1\mid x)=\frac{1}{1+e^{-(\beta_0+\beta^\top x)}}\]
+\structure{Decision tree}
+\begin{itemize}\item Gini criterion, maximum depth 5, at least 20 observations per leaf.\end{itemize}
+\structure{Key variables (both models agree)}
+\begin{itemize}\item \texttt{poutcome=success} (coef. $+1.57$; 54\% of the tree's importance), October, March.\end{itemize}
+\end{frame}
+\begin{frame}{Decision tree: first levels}
+\centering\includegraphics[width=.98\textwidth,height=.76\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
+{\footnotesize Thresholds on numerical variables are in standard-deviation units (standardised variables).}
+\end{frame}
+
+\section{Results}
+\begin{frame}{Model comparison}
+\centering\small
+\begin{tabular}{lccccc}\toprule
+Model & Accuracy & Precision & Recall & F1 & AUC\\\midrule
+Logistic regression & 0.887 & 0.533 & 0.154 & 0.239 & \alert{0.738}\\
+Decision tree & 0.888 & 0.541 & \alert{0.192} & \alert{0.284} & 0.683\\\bottomrule
+\end{tabular}
+\par\bigskip\raggedright
+\begin{itemize}
+\item Overall accuracy $\approx$ trivial classifier (88.5\%): \alert{misleading}.
+\item Low recall: 16 and 20 subscribers detected out of 104.
+\item The tree is better at the 0.5 threshold; the logistic model ranks better (AUC).
+\end{itemize}
+\end{frame}
+\begin{frame}{Confusion matrices and ROC curves}
+\centering
+\includegraphics[width=.27\textwidth]{figures/fig_07.png}\hfill
+\includegraphics[width=.27\textwidth]{figures/fig_08.png}\hfill
+\includegraphics[width=.38\textwidth]{figures/fig_09.png}
+\par\smallskip{\small Kept for Section B: the \alert{logistic regression} (better-ordered probabilities).}
+\end{frame}
+
+\section{Stochastic modelling}
+\begin{frame}{Scenario assumptions}
+\begin{itemize}
+\item Campaign on the 905 customers of the test set.
+\item Customer $i$: Bernoulli($p_i$), $p_i$ predicted by the logistic model; customers \alert{independent}.
+\item Deposit of €1,000 per subscription, 3\% rate, 1-year horizon (assumptions).
+\end{itemize}
+\bigskip
+\structure{Distribution of the number of subscriptions}
+\[\mathbb{E}[N]=\sum_i p_i=109.08,\qquad \sigma=\sqrt{\textstyle\sum_i p_i(1-p_i)}=9.00\]
+\alert{Scenario analysis}: the UCI data contain neither amounts nor rates.
+\end{frame}
+\begin{frame}{Monte Carlo simulation (10,000 scenarios)}
+\begin{columns}[c]
+\column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_11.png}
+\column{.5\textwidth}\small
+\begin{tabular}{lr}\toprule
+Mean subscriptions & 109.05\\
+Simulated std. dev. & 8.94\\
+Mean deposits & €109,049\\
+Future value owed & €112,320\\\bottomrule
+\end{tabular}
+\par\medskip Simulation consistent with theory (109.08; 9.00).
+\end{columns}
+\end{frame}
+\begin{frame}{VaR and Expected Shortfall of the collection shortfall}
+Target $T=\text{€}109{,}078$; shortfall $S=\max(T-D,0)$.
+\[\mathrm{VaR}_{95}=q_{0.95}(S),\qquad \mathrm{ES}_{95}=\mathbb{E}[S\mid S\ge \mathrm{VaR}_{95}]\]
+\begin{columns}[c]
+\column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_12.png}
+\column{.5\textwidth}\small
+\begin{tabular}{lr}\toprule
+Probability of shortfall & 53.0\%\\
+VaR 95\% & €14,078\\
+ES 95\% & €18,046\\\bottomrule
+\end{tabular}
+\par\medskip In the worst 5\% of cases, collection falls short by at least €14,078 (on average €18,046).
+\end{columns}
+\end{frame}
+\begin{frame}{Sensitivity to the deposit amount}
+\centering
+\begin{tabular}{rrrr}\toprule
+Deposit & Expected collection & VaR 95\% & ES 95\%\\\midrule
+€500 & €54,539 & €7,039 & €9,023\\
+€1,000 & €109,078 & €14,078 & €18,046\\
+€2,000 & €218,156 & €28,156 & €36,092\\\bottomrule
+\end{tabular}
+\par\bigskip\raggedright VaR and ES are proportional to the amount per subscription.
+\end{frame}
+
+\section{Conclusion}
+\begin{frame}{Limitations}
+\begin{itemize}
+\item Single train/test split; no cross-validation or systematic tuning.
+\item 0.5 threshold not optimised (partly explains the low recall).
+\item Calibration of the $p_i$ not checked.
+\item Customer independence: ignores common shocks, so VaR/ES probably \alert{underestimated}.
+\item Amounts and rate are assumed, not observed.
+\end{itemize}
+\end{frame}
+\begin{frame}{Conclusion}
+\begin{itemize}
+\item Accuracy $\approx$ 89\% for both models, but low recall (15\% and 19\%).
+\item Key drivers: outcome of a previous campaign and month of contact.
+\item Logistic regression ranks best (AUC 0.74) and feeds the simulation.
+\item Monte Carlo: $\approx 109$ subscriptions $\pm 9$; VaR$_{95}$ = €14,078, ES$_{95}$ = €18,046.
+\item Next steps: cross-validation, optimal threshold, dependence between customers.
+\end{itemize}
+\end{frame}
+\end{document}

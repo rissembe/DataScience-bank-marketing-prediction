@@ -1,8 +1,8 @@
 """
-Bank Marketing - Data Science Project (UCI)
+Bank Marketing - Data Science and Stochastic Modelling for Finance
 
 Binary classification: predicting term deposit subscription
-Methods: Logistic Regression and Decision Tree
+Methods: Logistic Regression, Decision Tree and Monte Carlo Simulation
 
 @author: Russel Issembe
 """
@@ -24,6 +24,10 @@ from sklearn.tree import DecisionTreeClassifier, plot_tree
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
 from sklearn.metrics import classification_report, confusion_matrix, ConfusionMatrixDisplay, roc_auc_score, RocCurveDisplay
 
+
+####                           #####
+#    SECTION A: DATA SCIENCE    #
+####                           #####
 
 ####                           #####
 #    Part 1: The dataset         #
@@ -208,14 +212,142 @@ plt.tight_layout()
 plt.show()
 
 ### Displaying the first levels of the decision tree ###
-features = tree.named_steps['preprocessing'].get_feature_names_out()
-plt.figure(figsize=(17, 8))
+features = [name.split('__', 1)[-1] for name in tree.named_steps['preprocessing'].get_feature_names_out()]
+plt.figure(figsize=(10, 5.6))
 plot_tree(tree.named_steps['model'], feature_names=features,
-          class_names=['No', 'Yes'], filled=True, max_depth=2, fontsize=8)
-plt.title('Decision Tree - First Levels')
+          class_names=['No', 'Yes'], filled=True, rounded=True, impurity=False,
+          max_depth=2, fontsize=11, precision=2)
+plt.title("Decision Tree - First Levels", fontsize=14)
 plt.tight_layout()
 plt.show()
 
 # Interpretation: compare the F1-score and recall for the 'Yes' class.
 # The classes are imbalanced, so accuracy alone is not enough.
 # The results are based on a single train/test split.
+
+
+####                                            #####
+#    SECTION B: STOCHASTIC MODELLING FOR FINANCE #
+####                                            #####
+
+# We use probabilities predicted by the logistic regression model.
+# This is a scenario analysis, not an estimate of actual bank losses.
+# The UCI dataset does not contain deposit amounts or interest rates.
+
+####                                      #####
+#    Part 6: Stochastic assumptions      #
+####                                      #####
+
+# Assumptions for one hypothetical marketing campaign:
+# each test-set customer may subscribe independently (Bernoulli trial).
+# The probability of subscription differs across customers.
+# All subscribed deposits are assumed to have the same initial amount.
+
+n_simulations = 10000
+initial_deposit = 1000.0    # EUR per subscribing customer (assumption)
+annual_rate = 0.03         # 3% annual deposit rate (assumption)
+years = 1                 # One-year horizon (assumption)
+confidence = 0.95         # 95% risk confidence level
+random_seed = 42
+
+# Keep probabilities within [0, 1].
+probabilities = np.clip(logistic_prob, 0, 1)
+expected_subscribers = probabilities.sum()
+expected_deposits = expected_subscribers * initial_deposit
+
+print('\nSTOCHASTIC MODELLING - ASSUMPTIONS')
+print('Customers in simulation:', len(probabilities))
+print('Simulation scenarios:', n_simulations)
+print('Assumed deposit per subscription (EUR):', initial_deposit)
+print('Assumed annual rate:', annual_rate)
+print('Expected subscription count:', round(expected_subscribers, 2))
+
+####                                      #####
+#    Part 7: Monte Carlo simulation      #
+####                                      #####
+
+# For each customer, simulate a 0/1 subscription decision.
+# Repeating the experiment produces a distribution of possible outcomes.
+rng = np.random.default_rng(random_seed)
+subscription_draws = rng.random((n_simulations, len(probabilities)))
+subscription_counts = (subscription_draws < probabilities).sum(axis=1)
+
+# Hypothetical deposits collected during each scenario.
+deposit_volumes = subscription_counts * initial_deposit
+
+# Future value of the deposits using compound interest.
+# This is the amount owed to depositors after one year under our assumptions,
+# NOT the bank's profit or an observed asset value.
+future_values = deposit_volumes * (1 + annual_rate) ** years
+
+print('\nMONTE CARLO RESULTS')
+print('Average number of subscriptions:', round(subscription_counts.mean(), 2))
+print('Standard deviation:', round(subscription_counts.std(), 2))
+print('Average collected deposits (EUR):', round(deposit_volumes.mean(), 2))
+print('Average future value owed (EUR):', round(future_values.mean(), 2))
+
+plt.figure(figsize=(8, 5))
+sns.histplot(subscription_counts, bins=25, color='steelblue')
+plt.axvline(expected_subscribers, color='darkred', linestyle='--',
+            label='Expected number of subscriptions')
+plt.title('Monte Carlo Simulation - Number of Subscriptions')
+plt.xlabel('Number of Subscriptions')
+plt.ylabel('Number of Scenarios')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+####                                      #####
+#    Part 8: Quantiles and risk measures #
+####                                      #####
+
+# Define a hypothetical collection target equal to expected deposits.
+# Loss means a SHORTFALL relative to this target, not a financial-market loss.
+collection_target = expected_deposits
+shortfalls = np.maximum(collection_target - deposit_volumes, 0)
+
+# The Value-at-Risk is the 95th percentile of simulated shortfalls.
+var_95 = np.quantile(shortfalls, confidence)
+
+# Expected Shortfall averages losses in the worst 5% of the scenarios.
+# For discrete simulations, averaging the largest 5% implements tail ES.
+tail_size = int(np.ceil((1 - confidence) * n_simulations))
+es_95 = np.sort(shortfalls)[-tail_size:].mean()
+
+print('\nCOLLECTION SHORTFALL RISK')
+print('Collection target (EUR):', round(collection_target, 2))
+print('Probability of shortfall (%):', round((shortfalls > 0).mean() * 100, 2))
+print('95% VaR of shortfall (EUR):', round(var_95, 2))
+print('95% Expected Shortfall (EUR):', round(es_95, 2))
+
+plt.figure(figsize=(8, 5))
+sns.histplot(shortfalls, bins=25, color='steelblue')
+plt.axvline(var_95, color='darkred', linestyle='--',
+            label='95% VaR of shortfall')
+plt.title('Simulated Deposit Collection Shortfall')
+plt.xlabel('Shortfall (EUR)')
+plt.ylabel('Number of Scenarios')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+####                                      #####
+#    Part 9: Sensitivity analysis        #
+####                                      #####
+
+# Consider different assumed amounts per subscribed deposit.
+amounts = [500, 1000, 2000]
+sensitivity = pd.DataFrame({
+    'Deposit per Subscriber (EUR)': amounts,
+    'Expected Collection (EUR)': [expected_subscribers * a for a in amounts],
+    '95% VaR (EUR)': [var_95 * a / initial_deposit for a in amounts],
+    '95% Expected Shortfall (EUR)': [es_95 * a / initial_deposit for a in amounts]
+})
+print('\nSENSITIVITY TO ASSUMED DEPOSIT AMOUNT')
+print(sensitivity.round(2).to_string(index=False))
+
+# Interpretation:
+# Results depend on estimated probabilities and the scenario assumptions.
+# The independent Bernoulli assumption ignores possible common shocks.
+# The shortfall VaR/ES is a liquidity collection scenario metric, not
+# the market Value-at-Risk of an observed portfolio.

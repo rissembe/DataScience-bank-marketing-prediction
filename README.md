@@ -1,6 +1,6 @@
 # Bank Marketing Prediction
 
-**Binary Classification using Logistic Regression and Decision Tree**
+**Binary Classification (Logistic Regression, Decision Tree) and Monte Carlo Simulation**
 
 ## 1. Project Overview
 
@@ -64,10 +64,10 @@ Alternatively, if you do not have the `requirements.txt` file, install the packa
 python -m pip install pandas numpy matplotlib seaborn scikit-learn
 ```
 
-Open `Bank_Marketing_Project_EN.py` in Spyder (or run it with Python):
+Open `DataScienceBankMarketing.py` in Spyder (or run it with Python):
 
 ```bash
-python Bank_Marketing_Project_EN.py
+python DataScienceBankMarketing.py
 ```
 
 An internet connection is required on the first run if `bank.csv` is not already available next to the script.
@@ -87,11 +87,17 @@ The script prints dataset summaries, classification reports, and a table compari
 
 The `yes` and `no` classes are imbalanced, so **Accuracy alone is not sufficient**. Recall and F1-score for the `yes` class are important when comparing the models.
 
-## 7. Limitations
+## 7. Section B: Stochastic Modelling
+
+The logistic-regression probabilities feed a Monte Carlo simulation (10,000 scenarios, independent Bernoulli decisions) of one hypothetical campaign on the 905 test customers. Assumed deposit: 1,000 EUR per subscriber at 3% for one year. The script reports the distribution of subscriptions, the 95% VaR and Expected Shortfall of the collection shortfall against an expected-collection target, and a sensitivity analysis on the deposit amount. This is a scenario analysis, not an estimate of real bank losses.
+
+Report and slides (French): `Report/rapport.pdf` and `Slides/slides.pdf`, compiled with XeLaTeX.
+
+## 8. Limitations
 
 This is an initial comparison based on one 80/20 train-test split. The project does not yet include cross-validation or systematic hyperparameter tuning. Results should therefore be interpreted as performance on this test split, not as guaranteed performance on future customers.
 
-## 8. References
+## 9. References
 
 - [UCI Bank Marketing Dataset](https://archive.ics.uci.edu/dataset/222/bank+marketing)
 - [scikit-learn Documentation](https://scikit-learn.org/stable/)

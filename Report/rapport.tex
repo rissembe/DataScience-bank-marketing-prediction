@@ -1,0 +1,209 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+
+\usepackage[provide=*]{babel}\babelprovide[import,main]{french}
+\usepackage{amsmath,amssymb,graphicx,booktabs,float,caption,hyperref,geometry,xcolor,listings}
+\geometry{margin=2.5cm}
+\renewcommand{\abstractname}{Résumé}\renewcommand{\contentsname}{Table des matières}\renewcommand{\figurename}{Figure}\renewcommand{\tablename}{Tableau}
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black}
+\captionsetup{font=small}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,backgroundcolor=\color{black!3}}
+\newcommand{\EUR}{\,\text{\texteuro}}
+\title{\textbf{Prédiction de la souscription à un dépôt à terme}\\[2pt]\large Data Science et modélisation stochastique pour la finance\\Régression logistique, arbre de décision et simulation de Monte Carlo}
+\author{Russel Issembe\\Master 2 Ingénierie Financière de Marché (IFM)\\Université de Lorraine}
+\date{Novembre 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Ce travail utilise le jeu de données \emph{Bank Marketing} (UCI, 4\,521 clients) pour prédire la souscription à un dépôt à terme. Deux modèles supervisés (régression logistique et arbre de décision) sont comparés sur un échantillon test de 905 clients. Les probabilités de la régression logistique alimentent ensuite une simulation de Monte Carlo (10\,000 scénarios) qui évalue, dans une campagne hypothétique, la distribution des dépôts collectés et le risque de ne pas atteindre un objectif de collecte (Value-at-Risk et Expected Shortfall à 95\,\%). Les deux modèles ont une précision globale d'environ 89\,\% mais détectent mal les souscripteurs (rappel de 15\,\% et 19\,\%). L'analyse stochastique est un exercice de scénarios fondé sur des hypothèses explicites, et non une estimation de pertes réelles.
+\end{abstract}
+\tableofcontents
+\newpage
+
+\section{Introduction et problématique}
+Une campagne de démarchage téléphonique coûte du temps et de l'argent. Savoir à l'avance quels clients sont susceptibles de souscrire un dépôt à terme permet de cibler les appels. La question de recherche est la suivante : \emph{peut-on prédire la souscription d'un client à partir de ses caractéristiques et de l'historique des contacts marketing ?}
+
+Le travail comporte deux sections. La section A (science des données) construit et compare deux classifieurs. La section B (modélisation stochastique) utilise les probabilités prédites pour simuler l'incertitude d'une campagne et en mesurer le risque de collecte. Tout le code est en Python (Spyder) et disponible dans le dépôt GitHub du projet.
+
+\section{Les données}
+Les données proviennent du dépôt UCI Machine Learning Repository (Bank Marketing, campagnes d'une banque portugaise). Nous utilisons le fichier \texttt{bank.csv} : \textbf{4\,521 observations} et \textbf{17 colonnes}. La variable cible $y$ vaut \texttt{yes} si le client a souscrit et \texttt{no} sinon.
+
+Les variables explicatives sont de trois types : caractéristiques du client (âge, profession, situation matrimoniale, éducation, défaut de paiement, solde, prêt immobilier, prêt personnel), contexte du contact (type de contact, jour, mois, \texttt{duration}) et historique de campagne (\texttt{campaign}, \texttt{pdays}, \texttt{previous}, \texttt{poutcome}).
+
+Le jeu de données ne contient \textbf{aucune valeur manquante} au sens de \texttt{NaN}. La modalité \texttt{unknown} apparaît dans plusieurs variables catégorielles ; elle est conservée comme une modalité à part entière.
+
+\section{Analyse descriptive}
+\subsection{Déséquilibre de la cible}
+Sur 4\,521 clients, 4\,000 n'ont pas souscrit (88,48\,\%) et 521 ont souscrit (11,52\,\%). Les classes sont donc fortement déséquilibrées (figure~\ref{fig:cible}). Conséquence directe : un classifieur qui répondrait toujours « non » aurait déjà 88,5\,\% de précision. La précision globale (\emph{accuracy}) ne suffit donc pas à juger un modèle, et nous regardons le rappel et le F1-score de la classe « oui ».
+
+\begin{figure}[H]\centering
+\includegraphics[width=.48\textwidth]{figures/fig_01.png}\hfill
+\includegraphics[width=.48\textwidth]{figures/fig_02.png}
+\caption{Gauche : distribution de la cible. Droite : distribution de l'âge (moyenne 41 ans, de 19 à 87 ans).}\label{fig:cible}
+\end{figure}
+
+\subsection{Taux de souscription selon la profession et l'éducation}
+Les retraités (23,5\,\%) et les étudiants (22,6\,\%) souscrivent le plus ; les ouvriers (7,3\,\%), les entrepreneurs (8,9\,\%) et les employés des services (9,1\,\%) le moins. Le taux croît avec le niveau d'éducation : 9,4\,\% pour le primaire, 10,6\,\% pour le secondaire et 14,3\,\% pour le supérieur.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.52\textwidth]{figures/fig_03.png}\hfill
+\includegraphics[width=.44\textwidth]{figures/fig_04.png}
+\caption{Taux de souscription (\%) par profession (gauche) et par niveau d'éducation (droite).}
+\end{figure}
+
+\subsection{Corrélations}
+Les corrélations entre variables numériques sont globalement faibles. La seule notable est celle entre \texttt{pdays} et \texttt{previous} ($0{,}58$), ce qui est logique : un client déjà contacté auparavant a un nombre de jours depuis le dernier contact défini. Le modèle utilise néanmoins les deux variables ; la régression logistique reste estimable avec cette corrélation modérée.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.62\textwidth]{figures/fig_05.png}
+\caption{Matrice de corrélation des variables numériques.}
+\end{figure}
+
+\section{Préparation des données}
+\begin{enumerate}
+\item \textbf{Codage de la cible} : $y=1$ si \texttt{yes}, $y=0$ si \texttt{no}.
+\item \textbf{Suppression de \texttt{duration}} : la durée de l'appel n'est connue qu'\emph{après} l'appel. L'utiliser pour prédire la souscription introduirait une fuite d'information (\emph{data leakage}) et rendrait le modèle inutilisable pour cibler les clients avant d'appeler. Elle est affichée dans la matrice de corrélation à titre descriptif seulement.
+\item \textbf{Séparation} : 80\,\% pour l'entraînement (3\,616 clients) et 20\,\% pour le test (905 clients), de façon \emph{stratifiée} pour conserver la proportion de souscripteurs dans les deux échantillons (\texttt{random\_state=42}).
+\item \textbf{Transformations} : les variables numériques sont centrées-réduites (\texttt{StandardScaler}) et les variables catégorielles sont encodées en indicatrices (\texttt{OneHotEncoder}). Ces étapes sont placées dans un \texttt{Pipeline}, ce qui garantit qu'elles sont apprises sur l'échantillon d'entraînement uniquement.
+\end{enumerate}
+
+\section{Modèles}
+\subsection{Régression logistique}
+Le modèle estime la probabilité de souscription d'un client de caractéristiques $x$ :
+\[
+P(y=1\mid x)=\frac{1}{1+e^{-(\beta_0+\beta^\top x)}}.
+\]
+Les coefficients sont estimés par maximum de vraisemblance. Un client est classé « oui » si cette probabilité dépasse 0,5. Les coefficients de plus grande valeur absolue concernent \texttt{poutcome=success} ($+1{,}57$), \texttt{month=oct} ($+1{,}27$), \texttt{month=mar} ($+0{,}89$), \texttt{month=jan} ($-0{,}96$) et \texttt{poutcome=unknown} ($-0{,}84$). Un succès lors d'une campagne précédente est donc le signal le plus fort.
+
+\subsection{Arbre de décision}
+L'arbre découpe l'espace des variables en régions successives en minimisant l'impureté de Gini. Pour limiter le surapprentissage, la profondeur maximale est fixée à 5 et chaque feuille doit contenir au moins 20 observations. La première coupure porte sur \texttt{poutcome=success}, qui concentre 54\,\% de l'importance totale, devant \texttt{month=oct} (15\,\%), \texttt{day} (9\,\%) et \texttt{age} (7\,\%). Les deux modèles s'accordent donc sur les facteurs déterminants.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.95\textwidth]{figures/fig_10.png}
+\caption{Premiers niveaux de l'arbre de décision.}
+\end{figure}
+
+\section{Résultats de la classification}
+\begin{table}[H]\centering
+\begin{tabular}{lccccc}\toprule
+Modèle & Accuracy & Précision & Rappel & F1 & ROC-AUC\\\midrule
+Régression logistique & 0,887 & 0,533 & 0,154 & 0,239 & \textbf{0,738}\\
+Arbre de décision & \textbf{0,888} & \textbf{0,541} & \textbf{0,192} & \textbf{0,284} & 0,683\\\bottomrule
+\end{tabular}
+\caption{Performances sur l'échantillon test (905 clients dont 104 souscripteurs). Métriques de précision, rappel et F1 calculées pour la classe « oui ».}\label{tab:res}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=.55\textwidth]{figures/fig_06.png}
+\caption{Comparaison des métriques des deux modèles.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=.4\textwidth]{figures/fig_07.png}\hspace{1cm}
+\includegraphics[width=.4\textwidth]{figures/fig_08.png}
+\caption{Matrices de confusion : régression logistique (gauche), arbre (droite).}
+\end{figure}
+
+\paragraph{Lecture.}
+\begin{itemize}
+\item Les deux modèles ont une précision globale de 88,7\,\% à 88,8\,\%, soit \textbf{à peine plus que le classifieur trivial} (88,5\,\%). Cette valeur est donc trompeuse.
+\item Le rappel de la classe « oui » est faible : la régression logistique repère 16 souscripteurs sur 104 (15,4\,\%), l'arbre 20 sur 104 (19,2\,\%). Les erreurs sont surtout des faux négatifs (88 et 84).
+\item Quand ils annoncent « oui », ils ont raison environ une fois sur deux (précision 0,53 et 0,54).
+\item L'arbre a un meilleur rappel et un meilleur F1 au seuil de 0,5, mais la régression logistique a un meilleur \textbf{ROC-AUC} (0,738 contre 0,683) : elle classe mieux les clients du plus au moins probable sur l'ensemble des seuils possibles. C'est la propriété qui compte pour la partie stochastique, qui utilise les probabilités et non les classes. Nous retenons donc la régression logistique pour la section B.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=.6\textwidth]{figures/fig_09.png}
+\caption{Courbes ROC des deux modèles.}
+\end{figure}
+
+\section{Modélisation stochastique}
+\subsection{Hypothèses}
+Cette section est un \textbf{exercice de scénarios} : le jeu UCI ne contient ni montants de dépôts ni taux d'intérêt, donc les résultats ne sont pas une estimation de gains ou de pertes réels. Les hypothèses sont les suivantes.
+\begin{itemize}
+\item La campagne vise les 905 clients de l'échantillon test.
+\item Chaque client $i$ souscrit selon une loi de Bernoulli de paramètre $p_i$, la probabilité prédite par la régression logistique. Les clients sont supposés \textbf{indépendants}.
+\item Chaque souscription correspond à un dépôt de $1\,000\EUR$ (hypothèse), rémunéré à $3\,\%$ par an sur un horizon d'un an (hypothèse).
+\end{itemize}
+Le nombre de souscriptions $N=\sum_i B_i$ est donc une somme de Bernoulli indépendantes de paramètres différents. Son espérance est $\sum_i p_i=109{,}08$ et sa variance $\sum_i p_i(1-p_i)$, soit un écart-type théorique de $9{,}00$. Les probabilités vont de 0,008 à 0,93 et 30 clients ont $p_i>0{,}5$.
+
+\subsection{Simulation de Monte Carlo}
+On tire $10\,000$ scénarios. Dans chacun, on tire pour chaque client un nombre uniforme $U_i$ et on considère qu'il souscrit si $U_i<p_i$. On en déduit le nombre de souscriptions, les dépôts collectés $D=1\,000\times N$ et la valeur à terme due aux déposants $D(1+0{,}03)^1$. Cette dernière représente ce que la banque doit rendre, et non son profit.
+
+\begin{table}[H]\centering
+\begin{tabular}{lr}\toprule
+Indicateur & Valeur\\\midrule
+Nombre moyen de souscriptions & 109,05\\
+Écart-type simulé & 8,94\\
+Dépôts moyens collectés & $109\,049\EUR$\\
+Valeur moyenne à terme due (1 an, 3\,\%) & $112\,320\EUR$\\\bottomrule
+\end{tabular}
+\caption{Résultats de la simulation (10\,000 scénarios).}
+\end{table}
+La moyenne simulée (109,05) et l'écart-type simulé (8,94) sont très proches des valeurs théoriques (109,08 et 9,00), ce qui valide l'implémentation.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.6\textwidth]{figures/fig_11.png}
+\caption{Distribution simulée du nombre de souscriptions ; la ligne pointillée indique l'espérance.}
+\end{figure}
+
+\subsection{Mesures de risque : VaR et Expected Shortfall}
+On fixe un objectif de collecte égal à l'espérance des dépôts, $T=109\,078\EUR$. Le \emph{manque à collecter} dans un scénario est $S=\max(T-D,0)$. Ce n'est pas une perte de marché mais un écart par rapport à l'objectif. On calcule à 95\,\% :
+\[
+\mathrm{VaR}_{95}=q_{0{,}95}(S),\qquad \mathrm{ES}_{95}=\mathbb{E}\big[S\mid S\ge \mathrm{VaR}_{95}\big],
+\]
+l'ES étant estimée par la moyenne des 5\,\% de scénarios les plus défavorables.
+
+\begin{table}[H]\centering
+\begin{tabular}{lr}\toprule
+Indicateur & Valeur\\\midrule
+Objectif de collecte $T$ & $109\,078\EUR$\\
+Probabilité de manque & 53,0\,\%\\
+VaR à 95\,\% du manque & $14\,078\EUR$\\
+Expected Shortfall à 95\,\% & $18\,046\EUR$\\\bottomrule
+\end{tabular}
+\caption{Risque de manque à collecter.}
+\end{table}
+\paragraph{Lecture.} Dans 5\,\% des scénarios, la collecte tombe au moins $14\,078\EUR$ sous l'objectif ; dans ces cas défavorables, le manque moyen est de $18\,046\EUR$. La VaR représente environ 1,56 écart-type ($14{,}08$ contre $9{,}00$ clients), cohérent avec le quantile gaussien de 1,645 pour une loi quasi normale. La probabilité de manque (53\,\%) dépasse 50\,\% parce que l'objectif n'est pas un entier de souscriptions (109,08) : un scénario à 109 souscriptions est déjà en manque.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.6\textwidth]{figures/fig_12.png}
+\caption{Distribution du manque à collecter et VaR à 95\,\%.}
+\end{figure}
+
+\subsection{Sensibilité au montant du dépôt}
+La VaR et l'ES étant proportionnelles au montant par souscription, elles sont obtenues par simple mise à l'échelle (les tirages sont inchangés).
+\begin{table}[H]\centering
+\begin{tabular}{rrrr}\toprule
+Dépôt par client & Collecte espérée & VaR 95\,\% & ES 95\,\%\\\midrule
+$500\EUR$ & $54\,539\EUR$ & $7\,039\EUR$ & $9\,023\EUR$\\
+$1\,000\EUR$ & $109\,078\EUR$ & $14\,078\EUR$ & $18\,046\EUR$\\
+$2\,000\EUR$ & $218\,156\EUR$ & $28\,156\EUR$ & $36\,092\EUR$\\\bottomrule
+\end{tabular}
+\caption{Sensibilité au montant moyen du dépôt.}
+\end{table}
+
+\section{Limites}
+\begin{itemize}
+\item \textbf{Un seul découpage train/test} : les performances dépendent de ce tirage. Une validation croisée donnerait une mesure plus stable.
+\item \textbf{Seuil de 0,5 non optimisé} : il explique en partie le faible rappel. Un seuil plus bas détecterait plus de souscripteurs au prix de plus de faux positifs.
+\item \textbf{Pas de réglage systématique} des hyperparamètres de l'arbre, ni de modèle plus flexible (forêt aléatoire, gradient boosting).
+\item \textbf{Calibration non vérifiée} : la simulation suppose que les $p_i$ sont de vraies probabilités. La moyenne des $p_i$ sur le test (12,05\,\%) est proche du taux observé (11,49\,\% = 104/905), mais cela ne garantit pas la calibration client par client.
+\item \textbf{Indépendance des clients} : elle ignore les chocs communs (conjoncture, taux, qualité de la campagne) qui corréleraient les décisions et augmenteraient la queue de distribution. La VaR et l'ES sont probablement sous-estimées.
+\item \textbf{Montants et taux supposés} : ils ne viennent pas des données. Le résultat est une analyse de scénarios, pas une valorisation de portefeuille.
+\item \textbf{Absence de \texttt{duration}} : choix méthodologique volontaire, qui réduit la performance mais rend le modèle utilisable avant l'appel.
+\end{itemize}
+
+\section{Conclusion}
+La régression logistique et l'arbre de décision atteignent une précision d'environ 89\,\%, mais ce chiffre masque un rappel faible sur les souscripteurs (15\,\% et 19\,\%). Le résultat d'une campagne précédente (\texttt{poutcome}) et le mois du contact sont les variables les plus déterminantes. La régression logistique classe mieux les clients (AUC de 0,74) et fournit les probabilités utilisées en simulation. Sous les hypothèses retenues, la campagne collecterait en moyenne $109\,000\EUR$ avec un écart-type d'environ 9 souscriptions ; dans le pire des 5\,\% de cas, le manque par rapport à l'objectif atteint au moins $14\,078\EUR$ (VaR) et $18\,046\EUR$ en moyenne (ES). Les prolongements naturels sont la validation croisée, l'optimisation du seuil, et un modèle de dépendance entre clients.
+
+\section*{Annexe : organisation du code}
+Le script \texttt{DataScienceBankMarketing.py} est divisé en deux sections et neuf parties : (1) dataset, (2) analyse descriptive, (3) préparation, (4) estimation, (5) comparaison [section A] ; (6) hypothèses stochastiques, (7) Monte Carlo, (8) quantiles et mesures de risque, (9) sensibilité [section B]. Le fichier \texttt{bank.csv} est téléchargé automatiquement depuis l'UCI s'il n'est pas dans le dossier du script. Graine aléatoire fixée à 42 pour la reproductibilité.
+
+\section*{Références}
+\begin{itemize}
+\item Moro, S., Cortez, P., Rita, P. (2014). \emph{A data-driven approach to predict the success of bank telemarketing}. Decision Support Systems, 62, 22--31.
+\item UCI Machine Learning Repository, Bank Marketing : \url{https://archive.ics.uci.edu/dataset/222/bank+marketing}
+\item Documentation scikit-learn : \url{https://scikit-learn.org/stable/}
+\end{itemize}
+\end{document}

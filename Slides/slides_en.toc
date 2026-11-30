@@ -1,0 +1,7 @@
+\babel@toc {english}{}\relax 
+\beamer@sectionintoc {1}{Research question and data}{4}{0}{1}
+\beamer@sectionintoc {2}{Descriptive analysis}{6}{0}{2}
+\beamer@sectionintoc {3}{Preparation and models}{8}{0}{3}
+\beamer@sectionintoc {4}{Results}{11}{0}{4}
+\beamer@sectionintoc {5}{Stochastic modelling}{13}{0}{5}
+\beamer@sectionintoc {6}{Conclusion}{17}{0}{6}
