@@ -4,6 +4,10 @@
 \usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
 % Logos: ul.jpg et fdseg.jpg dans le dossier logos/ (bas à droite de la page de titre)
 \newcommand{\logobox}[1]{\IfFileExists{logos/#1.jpg}{\includegraphics[height=1.0cm]{logos/#1.jpg}}{}}
+\usepackage{listings}
+\lstdefinestyle{py}{language=Python,basicstyle=\ttfamily\scriptsize,keywordstyle=\color{blue!70!black},commentstyle=\color{ured!80!black}\itshape,stringstyle=\color{green!35!black},showstringspaces=false,frame=single,rulecolor=\color{ured!50},backgroundcolor=\color{black!4},breaklines=true,columns=fullflexible,keepspaces=true,xleftmargin=2pt,xrightmargin=2pt,aboveskip=0pt,belowskip=0pt}
+\lstset{style=py}
+\newcommand{\hook}[1]{\par\smallskip{\footnotesize\alert{\textbf{Code}}\,--\,\emph{#1}}\par\vspace{2pt}}
 \usetheme{default}
 \setbeamerfont{frametitle}{size=\Large}
 \setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=3.6ex,dp=1.4ex,leftskip=.35cm]{frametitle}\usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
@@ -70,7 +74,7 @@ Peut-on prédire si un client va souscrire un \alert{dépôt à terme} à partir
 \item \textbf{Section B} : simulation de Monte Carlo à partir des probabilités prédites.
 \end{itemize}
 \end{frame}
-\begin{frame}{Les données}
+\begin{frame}[fragile]{Les données}
 \structure{UCI Bank Marketing (\texttt{bank.csv})}
 \begin{itemize}
 \item \alert{4\,521} clients, 17 colonnes ; cible $y\in\{\text{no},\text{yes}\}$.
@@ -80,46 +84,88 @@ Peut-on prédire si un client va souscrire un \alert{dépôt à terme} à partir
 \bigskip
 \structure{Cible déséquilibrée}\par\smallskip
 4\,000 «\,non\,» (88,5\,\%) et 521 «\,oui\,» (11,5\,\%) : répondre toujours «\,non\,» donne déjà 88,5\,\% de précision.
+\hook{on charge le fichier UCI, puis on contrôle ses dimensions et ses valeurs manquantes.}
+\begin{lstlisting}
+df = pd.read_csv(file, sep=';')
+print('Dataset dimensions:', df.shape)
+print('\nMissing values:\n', df.isnull().sum())
+\end{lstlisting}
 \end{frame}
 
 \section{Analyse descriptive}
-\begin{frame}{Cible et âge}
+\begin{frame}[fragile]{Cible et âge}
 \centering
-\includegraphics[width=.47\textwidth]{figures/fig_01.png}\hfill
+\includegraphics[width=.40\textwidth]{figures/fig_01.png}\hfill
 \includegraphics[width=.47\textwidth]{figures/fig_02.png}
+\hook{une ligne par graphique : la répartition de la cible, puis celle de l'âge.}
+\begin{lstlisting}
+sns.countplot(data=df, x='y', order=['no', 'yes'])
+sns.histplot(data=df, x='age', bins=25)
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Souscription selon la profession et l'éducation}
+\begin{frame}[fragile]{Souscription selon la profession et l'éducation}
 \centering
-\includegraphics[width=.55\textwidth]{figures/fig_03.png}\hfill
-\includegraphics[width=.42\textwidth]{figures/fig_04.png}\par\smallskip
+\includegraphics[width=.42\textwidth]{figures/fig_03.png}\hfill
+\includegraphics[width=.33\textwidth]{figures/fig_04.png}\par\smallskip
 \begin{itemize}\item Retraités (23,5\,\%) et étudiants (22,6\,\%) en tête ; ouvriers derniers (7,3\,\%).
 \item Le taux croît avec l'éducation : 9,4\,\% (primaire) $\to$ 14,3\,\% (supérieur).\end{itemize}
+\hook{le taux de souscription d'un groupe est la moyenne de la cible (1 si oui) dans ce groupe.}
+\begin{lstlisting}
+job_rate = df.groupby('job')['y'].apply(
+    lambda x: (x == 'yes').mean() * 100)
+education_rate = df.groupby('education')['y'].apply(
+    lambda x: (x == 'yes').mean() * 100)
+\end{lstlisting}
 \end{frame}
 
 \section{Préparation et modèles}
-\begin{frame}{Préparation des données}
+\begin{frame}[fragile]{Préparation des données}
 \begin{itemize}
 \item Cible codée $y=1$ (oui) / $y=0$ (non).
 \item \alert{\texttt{duration} supprimée} : la durée de l'appel n'est connue qu'après l'appel (fuite d'information).
 \item Séparation stratifiée : 80\,\% entraînement (3\,616), 20\,\% test (905).
 \item Variables numériques standardisées ; catégorielles encodées en indicatrices, le tout dans un \texttt{Pipeline}.
 \end{itemize}
+\hook{on retire \texttt{duration}, on sépare avant tout calcul, et le prétraitement est appris sur l'entraînement.}
+\begin{lstlisting}
+y = df['y'].map({'no': 0, 'yes': 1})
+X = df.drop(columns=['y', 'duration'])      # no leakage
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.20, random_state=42, stratify=y)
+preprocessing = ColumnTransformer([
+    ('numeric', StandardScaler(), numeric),
+    ('categorical', OneHotEncoder(handle_unknown='ignore'), categorical)])
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Les deux modèles}
+\begin{frame}[fragile]{Les deux modèles}
 \structure{Régression logistique}
 \[P(y=1\mid x)=\frac{1}{1+e^{-(\beta_0+\beta^\top x)}}\]
 \structure{Arbre de décision}
 \begin{itemize}\item Critère de Gini, profondeur max. 5, au moins 20 observations par feuille.\end{itemize}
 \structure{Variables déterminantes (les deux modèles s'accordent)}
 \begin{itemize}\item \texttt{poutcome=success} (coef. $+1{,}57$ ; 54\,\% de l'importance dans l'arbre), mois d'octobre, mois de mars.\end{itemize}
+\hook{chaque modèle est un \texttt{Pipeline} (prétraitement puis estimateur) ; les deux partagent le même découpage.}
+\begin{lstlisting}
+logistic = Pipeline([('preprocessing', preprocessing),
+    ('model', LogisticRegression(max_iter=2000, random_state=42))])
+tree = Pipeline([('preprocessing', preprocessing),
+    ('model', DecisionTreeClassifier(max_depth=5,
+              min_samples_leaf=20, random_state=42))])
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Arbre de décision : premiers niveaux}
-\centering\includegraphics[width=.98\textwidth,height=.76\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
+\begin{frame}[fragile]{Arbre de décision : premiers niveaux}
+\centering\includegraphics[width=.98\textwidth,height=.50\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
 {\footnotesize Seuils des variables numériques exprimés en écarts-types (variables standardisées).}
+\hook{on ne trace que les deux premiers niveaux (\texttt{max\_depth=2}) pour que l'arbre reste lisible.}
+\begin{lstlisting}
+plot_tree(tree.named_steps['model'], feature_names=features,
+          class_names=['No', 'Yes'], filled=True, rounded=True,
+          impurity=False, max_depth=2, fontsize=11, precision=2)
+\end{lstlisting}
 \end{frame}
 
 \section{Résultats}
-\begin{frame}{Comparaison des modèles}
+\begin{frame}[fragile]{Comparaison des modèles}
 \centering\small
 \begin{tabular}{lccccc}\toprule
 Modèle & Accuracy & Précision & Rappel & F1 & AUC\\\midrule
@@ -132,17 +178,28 @@ Arbre & 0,888 & 0,541 & \alert{0,192} & \alert{0,284} & 0,683\\\bottomrule
 \item Rappel faible : 16 puis 20 souscripteurs détectés sur 104.
 \item L'arbre est meilleur au seuil 0,5 ; la logistique classe mieux (AUC).
 \end{itemize}
+\hook{les métriques de classes se calculent au seuil 0,5 ; l'AUC, elle, part des probabilités.}
+\begin{lstlisting}
+accuracy_score(y_test, logistic_pred)   # same for Precision, Recall, F1
+roc_auc_score(y_test, logistic_prob)    # AUC uses the probabilities
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Matrices de confusion et courbes ROC}
+\begin{frame}[fragile]{Matrices de confusion et courbes ROC}
 \centering
-\includegraphics[width=.27\textwidth]{figures/fig_07.png}\hfill
+\includegraphics[width=.22\textwidth]{figures/fig_07.png}\hfill
 \includegraphics[width=.27\textwidth]{figures/fig_08.png}\hfill
-\includegraphics[width=.38\textwidth]{figures/fig_09.png}
+\includegraphics[width=.30\textwidth]{figures/fig_09.png}
 \par\smallskip{\small Retenue pour la section B : la \alert{régression logistique} (probabilités mieux ordonnées).}
+\hook{la matrice compare classes réelles et prédites ; la courbe ROC balaie tous les seuils.}
+\begin{lstlisting}
+cm = confusion_matrix(y_test, logistic_pred)
+ConfusionMatrixDisplay(cm, display_labels=['No', 'Yes']).plot()
+RocCurveDisplay.from_predictions(y_test, logistic_prob, ax=ax)
+\end{lstlisting}
 \end{frame}
 
 \section{Modélisation stochastique}
-\begin{frame}{Hypothèses du scénario}
+\begin{frame}[fragile]{Hypothèses du scénario}
 \begin{itemize}
 \item Campagne sur les 905 clients de l'échantillon test.
 \item Client $i$ : Bernoulli($p_i$), $p_i$ prédit par la logistique ; clients \alert{indépendants}.
@@ -152,8 +209,13 @@ Arbre & 0,888 & 0,541 & \alert{0,192} & \alert{0,284} & 0,683\\\bottomrule
 \structure{Loi du nombre de souscriptions}
 \[\mathbb{E}[N]=\sum_i p_i=109{,}08,\qquad \sigma=\sqrt{\textstyle\sum_i p_i(1-p_i)}=9{,}00\]
 \alert{Exercice de scénarios} : le jeu UCI ne contient ni montants ni taux.
+\hook{on borne les probabilités dans $[0,1]$ ; leur somme est l'espérance du nombre de souscriptions.}
+\begin{lstlisting}
+probabilities = np.clip(logistic_prob, 0, 1)
+expected_subscribers = probabilities.sum()      # 109.08
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Simulation de Monte Carlo (10\,000 scénarios)}
+\begin{frame}[fragile]{Simulation de Monte Carlo (10\,000 scénarios)}
 \begin{columns}[c]
 \column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_11.png}
 \column{.5\textwidth}\small
@@ -165,8 +227,14 @@ Valeur à terme due & $112\,320\EUR$\\\bottomrule
 \end{tabular}
 \par\medskip Simulation cohérente avec la théorie (109,08 ; 9,00).
 \end{columns}
+\hook{un tirage uniforme par client et par scénario : le client souscrit si le tirage est sous sa probabilité.}
+\begin{lstlisting}
+draws = rng.random((n_simulations, len(probabilities)))
+subscription_counts = (draws < probabilities).sum(axis=1)
+future_values = deposit_volumes * (1 + annual_rate) ** years
+\end{lstlisting}
 \end{frame}
-\begin{frame}{VaR et Expected Shortfall du manque à collecter}
+\begin{frame}[fragile]{VaR et Expected Shortfall du manque à collecter}
 Objectif $T=109\,078\EUR$ ; manque $S=\max(T-D,0)$.
 \[\mathrm{VaR}_{95}=q_{0{,}95}(S),\qquad \mathrm{ES}_{95}=\mathbb{E}[S\mid S\ge \mathrm{VaR}_{95}]\]
 \begin{columns}[c]
@@ -179,8 +247,14 @@ ES 95\,\% & $18\,046\EUR$\\\bottomrule
 \end{tabular}
 \par\medskip Dans les 5\,\% pires cas, la collecte manque d'au moins $14\,078\EUR$ (en moyenne $18\,046\EUR$).
 \end{columns}
+\hook{le manque est la part de l'objectif non atteinte ; la VaR en est le quantile, l'ES la moyenne des 500 pires cas.}
+\begin{lstlisting}
+shortfalls = np.maximum(collection_target - deposit_volumes, 0)
+var_95 = np.quantile(shortfalls, confidence)
+es_95 = np.sort(shortfalls)[-tail_size:].mean()   # 500 worst cases
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Sensibilité au montant du dépôt}
+\begin{frame}[fragile]{Sensibilité au montant du dépôt}
 \centering
 \begin{tabular}{rrrr}\toprule
 Dépôt & Collecte espérée & VaR 95\,\% & ES 95\,\%\\\midrule
@@ -189,6 +263,10 @@ $1\,000\EUR$ & $109\,078\EUR$ & $14\,078\EUR$ & $18\,046\EUR$\\
 $2\,000\EUR$ & $218\,156\EUR$ & $28\,156\EUR$ & $36\,092\EUR$\\\bottomrule
 \end{tabular}
 \par\bigskip\raggedright La VaR et l'ES sont proportionnelles au montant par souscription.
+\hook{on met à l'échelle du montant, sans relancer la simulation.}
+\begin{lstlisting}
+'95% VaR (EUR)': [var_95 * a / initial_deposit for a in amounts]
+\end{lstlisting}
 \end{frame}
 
 \section{Conclusion}

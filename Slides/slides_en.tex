@@ -4,6 +4,10 @@
 \usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
 % Logos: ul.jpg and fdseg.jpg in logos/ (bottom right of the title page)
 \newcommand{\logobox}[1]{\IfFileExists{logos/#1.jpg}{\includegraphics[height=1.0cm]{logos/#1.jpg}}{}}
+\usepackage{listings}
+\lstdefinestyle{py}{language=Python,basicstyle=\ttfamily\scriptsize,keywordstyle=\color{blue!70!black},commentstyle=\color{ured!80!black}\itshape,stringstyle=\color{green!35!black},showstringspaces=false,frame=single,rulecolor=\color{ured!50},backgroundcolor=\color{black!4},breaklines=true,columns=fullflexible,keepspaces=true,xleftmargin=2pt,xrightmargin=2pt,aboveskip=0pt,belowskip=0pt}
+\lstset{style=py}
+\newcommand{\hook}[1]{\par\smallskip{\footnotesize\alert{\textbf{Code}}\,--\,\emph{#1}}\par\vspace{2pt}}
 \usetheme{default}
 \setbeamerfont{frametitle}{size=\Large}
 \setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=3.6ex,dp=1.4ex,leftskip=.35cm]{frametitle}\usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
@@ -69,7 +73,7 @@ Can we predict whether a customer will subscribe to a \alert{term deposit} from 
 \item \textbf{Section B}: Monte Carlo simulation based on the predicted probabilities.
 \end{itemize}
 \end{frame}
-\begin{frame}{The data}
+\begin{frame}[fragile]{The data}
 \structure{UCI Bank Marketing (\texttt{bank.csv})}
 \begin{itemize}
 \item \alert{4,521} customers, 17 columns; target $y\in\{\text{no},\text{yes}\}$.
@@ -79,46 +83,88 @@ Can we predict whether a customer will subscribe to a \alert{term deposit} from 
 \bigskip
 \structure{Imbalanced target}\par\smallskip
 4,000 ``no'' (88.5\%) and 521 ``yes'' (11.5\%): always answering ``no'' already gives 88.5\% accuracy.
+\hook{we load the UCI file, then check its dimensions and missing values.}
+\begin{lstlisting}
+df = pd.read_csv(file, sep=';')
+print('Dataset dimensions:', df.shape)
+print('\nMissing values:\n', df.isnull().sum())
+\end{lstlisting}
 \end{frame}
 
 \section{Descriptive analysis}
-\begin{frame}{Target and age}
+\begin{frame}[fragile]{Target and age}
 \centering
-\includegraphics[width=.47\textwidth]{figures/fig_01.png}\hfill
+\includegraphics[width=.40\textwidth]{figures/fig_01.png}\hfill
 \includegraphics[width=.47\textwidth]{figures/fig_02.png}
+\hook{one line per chart: the distribution of the target, then of age.}
+\begin{lstlisting}
+sns.countplot(data=df, x='y', order=['no', 'yes'])
+sns.histplot(data=df, x='age', bins=25)
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Subscription by job and education}
+\begin{frame}[fragile]{Subscription by job and education}
 \centering
-\includegraphics[width=.55\textwidth]{figures/fig_03.png}\hfill
-\includegraphics[width=.42\textwidth]{figures/fig_04.png}\par\smallskip
+\includegraphics[width=.42\textwidth]{figures/fig_03.png}\hfill
+\includegraphics[width=.33\textwidth]{figures/fig_04.png}\par\smallskip
 \begin{itemize}\item Retired (23.5\%) and students (22.6\%) lead; blue-collar workers are last (7.3\%).
 \item The rate increases with education: 9.4\% (primary) $\to$ 14.3\% (tertiary).\end{itemize}
+\hook{a group's subscription rate is the mean of the target (1 if yes) within that group.}
+\begin{lstlisting}
+job_rate = df.groupby('job')['y'].apply(
+    lambda x: (x == 'yes').mean() * 100)
+education_rate = df.groupby('education')['y'].apply(
+    lambda x: (x == 'yes').mean() * 100)
+\end{lstlisting}
 \end{frame}
 
 \section{Preparation and models}
-\begin{frame}{Data preparation}
+\begin{frame}[fragile]{Data preparation}
 \begin{itemize}
 \item Target coded $y=1$ (yes) / $y=0$ (no).
 \item \alert{\texttt{duration} removed}: call length is only known after the call (information leakage).
 \item Stratified split: 80\% training (3,616), 20\% test (905).
 \item Numerical variables standardised; categorical variables one-hot encoded, all inside a \texttt{Pipeline}.
 \end{itemize}
+\hook{we drop \texttt{duration}, split before any computation, and learn the preprocessing on the training set only.}
+\begin{lstlisting}
+y = df['y'].map({'no': 0, 'yes': 1})
+X = df.drop(columns=['y', 'duration'])      # no leakage
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.20, random_state=42, stratify=y)
+preprocessing = ColumnTransformer([
+    ('numeric', StandardScaler(), numeric),
+    ('categorical', OneHotEncoder(handle_unknown='ignore'), categorical)])
+\end{lstlisting}
 \end{frame}
-\begin{frame}{The two models}
+\begin{frame}[fragile]{The two models}
 \structure{Logistic regression}
 \[P(y=1\mid x)=\frac{1}{1+e^{-(\beta_0+\beta^\top x)}}\]
 \structure{Decision tree}
 \begin{itemize}\item Gini criterion, maximum depth 5, at least 20 observations per leaf.\end{itemize}
 \structure{Key variables (both models agree)}
 \begin{itemize}\item \texttt{poutcome=success} (coef. $+1.57$; 54\% of the tree's importance), October, March.\end{itemize}
+\hook{each model is a \texttt{Pipeline} (preprocessing then estimator); both share the same split.}
+\begin{lstlisting}
+logistic = Pipeline([('preprocessing', preprocessing),
+    ('model', LogisticRegression(max_iter=2000, random_state=42))])
+tree = Pipeline([('preprocessing', preprocessing),
+    ('model', DecisionTreeClassifier(max_depth=5,
+              min_samples_leaf=20, random_state=42))])
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Decision tree: first levels}
-\centering\includegraphics[width=.98\textwidth,height=.76\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
+\begin{frame}[fragile]{Decision tree: first levels}
+\centering\includegraphics[width=.98\textwidth,height=.50\textheight,keepaspectratio]{figures/fig_10.png}\par\smallskip
 {\footnotesize Thresholds on numerical variables are in standard-deviation units (standardised variables).}
+\hook{only the first two levels (\texttt{max\_depth=2}) are drawn so the tree stays readable.}
+\begin{lstlisting}
+plot_tree(tree.named_steps['model'], feature_names=features,
+          class_names=['No', 'Yes'], filled=True, rounded=True,
+          impurity=False, max_depth=2, fontsize=11, precision=2)
+\end{lstlisting}
 \end{frame}
 
 \section{Results}
-\begin{frame}{Model comparison}
+\begin{frame}[fragile]{Model comparison}
 \centering\small
 \begin{tabular}{lccccc}\toprule
 Model & Accuracy & Precision & Recall & F1 & AUC\\\midrule
@@ -131,17 +177,28 @@ Decision tree & 0.888 & 0.541 & \alert{0.192} & \alert{0.284} & 0.683\\\bottomru
 \item Low recall: 16 and 20 subscribers detected out of 104.
 \item The tree is better at the 0.5 threshold; the logistic model ranks better (AUC).
 \end{itemize}
+\hook{class metrics are computed at the 0.5 threshold; AUC starts from the probabilities.}
+\begin{lstlisting}
+accuracy_score(y_test, logistic_pred)   # same for Precision, Recall, F1
+roc_auc_score(y_test, logistic_prob)    # AUC uses the probabilities
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Confusion matrices and ROC curves}
+\begin{frame}[fragile]{Confusion matrices and ROC curves}
 \centering
-\includegraphics[width=.27\textwidth]{figures/fig_07.png}\hfill
+\includegraphics[width=.22\textwidth]{figures/fig_07.png}\hfill
 \includegraphics[width=.27\textwidth]{figures/fig_08.png}\hfill
-\includegraphics[width=.38\textwidth]{figures/fig_09.png}
+\includegraphics[width=.30\textwidth]{figures/fig_09.png}
 \par\smallskip{\small Kept for Section B: the \alert{logistic regression} (better-ordered probabilities).}
+\hook{the matrix compares actual and predicted classes; the ROC curve sweeps all thresholds.}
+\begin{lstlisting}
+cm = confusion_matrix(y_test, logistic_pred)
+ConfusionMatrixDisplay(cm, display_labels=['No', 'Yes']).plot()
+RocCurveDisplay.from_predictions(y_test, logistic_prob, ax=ax)
+\end{lstlisting}
 \end{frame}
 
 \section{Stochastic modelling}
-\begin{frame}{Scenario assumptions}
+\begin{frame}[fragile]{Scenario assumptions}
 \begin{itemize}
 \item Campaign on the 905 customers of the test set.
 \item Customer $i$: Bernoulli($p_i$), $p_i$ predicted by the logistic model; customers \alert{independent}.
@@ -151,8 +208,13 @@ Decision tree & 0.888 & 0.541 & \alert{0.192} & \alert{0.284} & 0.683\\\bottomru
 \structure{Distribution of the number of subscriptions}
 \[\mathbb{E}[N]=\sum_i p_i=109.08,\qquad \sigma=\sqrt{\textstyle\sum_i p_i(1-p_i)}=9.00\]
 \alert{Scenario analysis}: the UCI data contain neither amounts nor rates.
+\hook{we clip probabilities to $[0,1]$; their sum is the expected number of subscriptions.}
+\begin{lstlisting}
+probabilities = np.clip(logistic_prob, 0, 1)
+expected_subscribers = probabilities.sum()      # 109.08
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Monte Carlo simulation (10,000 scenarios)}
+\begin{frame}[fragile]{Monte Carlo simulation (10,000 scenarios)}
 \begin{columns}[c]
 \column{.5\textwidth}\includegraphics[width=\textwidth]{figures/fig_11.png}
 \column{.5\textwidth}\small
@@ -164,8 +226,14 @@ Future value owed & €112,320\\\bottomrule
 \end{tabular}
 \par\medskip Simulation consistent with theory (109.08; 9.00).
 \end{columns}
+\hook{one uniform draw per customer and scenario: the customer subscribes if the draw is below their probability.}
+\begin{lstlisting}
+draws = rng.random((n_simulations, len(probabilities)))
+subscription_counts = (draws < probabilities).sum(axis=1)
+future_values = deposit_volumes * (1 + annual_rate) ** years
+\end{lstlisting}
 \end{frame}
-\begin{frame}{VaR and Expected Shortfall of the collection shortfall}
+\begin{frame}[fragile]{VaR and Expected Shortfall of the collection shortfall}
 Target $T=\text{€}109{,}078$; shortfall $S=\max(T-D,0)$.
 \[\mathrm{VaR}_{95}=q_{0.95}(S),\qquad \mathrm{ES}_{95}=\mathbb{E}[S\mid S\ge \mathrm{VaR}_{95}]\]
 \begin{columns}[c]
@@ -178,8 +246,14 @@ ES 95\% & €18,046\\\bottomrule
 \end{tabular}
 \par\medskip In the worst 5\% of cases, collection falls short by at least €14,078 (on average €18,046).
 \end{columns}
+\hook{the shortfall is the part of the target not reached; VaR is its quantile, ES the mean of the 500 worst cases.}
+\begin{lstlisting}
+shortfalls = np.maximum(collection_target - deposit_volumes, 0)
+var_95 = np.quantile(shortfalls, confidence)
+es_95 = np.sort(shortfalls)[-tail_size:].mean()   # 500 worst cases
+\end{lstlisting}
 \end{frame}
-\begin{frame}{Sensitivity to the deposit amount}
+\begin{frame}[fragile]{Sensitivity to the deposit amount}
 \centering
 \begin{tabular}{rrrr}\toprule
 Deposit & Expected collection & VaR 95\% & ES 95\%\\\midrule
@@ -188,6 +262,10 @@ Deposit & Expected collection & VaR 95\% & ES 95\%\\\midrule
 €2,000 & €218,156 & €28,156 & €36,092\\\bottomrule
 \end{tabular}
 \par\bigskip\raggedright VaR and ES are proportional to the amount per subscription.
+\hook{we rescale by the deposit amount, without rerunning the simulation.}
+\begin{lstlisting}
+'95% VaR (EUR)': [var_95 * a / initial_deposit for a in amounts]
+\end{lstlisting}
 \end{frame}
 
 \section{Conclusion}
